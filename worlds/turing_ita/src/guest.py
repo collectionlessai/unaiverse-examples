@@ -217,7 +217,7 @@ class WAgent(Agent):
             selected_hotel_manager = all_hotel_managers[random_index]
 
             # Connecting to the selected manager
-            connected = await self.connect_to(selected_hotel_manager)  # If already connected, it returns False
+            connected = await self.connect_to(selected_hotel_manager)  # True also if already in touch
 
             # Discarding this manager, in case of failure
             if not connected:
