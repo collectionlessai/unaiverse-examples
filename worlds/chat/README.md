@@ -109,6 +109,8 @@ User ([user.json](./src/user.json)):
 
 ```
 init               --connect_to_broadcaster(role="broadcaster")--> waiting_handshake
+init               --nop (no broadcaster found)----------------->  no_broadcaster
+no_broadcaster     --nop (delay=5)------------------------------>  init
 waiting_handshake  --connected(handshake_completed=True)-------->  ready
 ready              --generate_and_send(samples=1)--------------->  message_sent   (stays "ready")
 message_sent       --nop---------------------------------------->  ready

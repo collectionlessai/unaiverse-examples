@@ -24,6 +24,13 @@
             "blocking": false,
             "time_to_wait_before_acting": 0.0
         },
+        "no_broadcaster": {
+            "action": null,
+            "action_kwargs": {},
+            "msg": null,
+            "blocking": true,
+            "time_to_wait_before_acting": 0.0
+        },
         "message_sent": {
             "action": null,
             "action_kwargs": {},
@@ -59,6 +66,19 @@
                     "delay": 0.0
                 },
                 "goto": "waiting_handshake"
+            },
+            {
+                "on": {
+                    "action": "nop",
+                    "action_kwargs": {},
+                    "msg": null,
+                    "ready": true,
+                    "high_priority": false,
+                    "max_duration": 0.0,
+                    "retry_timeout": 0.0,
+                    "delay": 0.0
+                },
+                "goto": "no_broadcaster"
             }
         ],
         "waiting_handshake": [
@@ -80,6 +100,21 @@
             {
                 "on": {
                     "action": "disconnected",
+                    "action_kwargs": {},
+                    "msg": null,
+                    "ready": true,
+                    "high_priority": false,
+                    "max_duration": 0.0,
+                    "retry_timeout": 0.0,
+                    "delay": 5.0
+                },
+                "goto": "init"
+            }
+        ],
+        "no_broadcaster": [
+            {
+                "on": {
+                    "action": "nop",
                     "action_kwargs": {},
                     "msg": null,
                     "ready": true,

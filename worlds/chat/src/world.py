@@ -54,6 +54,7 @@ class WWorld(World):
 
         behav.add_state("init", blocking=True)
         behav.add_state("waiting_handshake", blocking=False)
+        behav.add_state("no_broadcaster", blocking=True)
         behav.add_state("message_sent", blocking=False)
         behav.add_state("ready", action="check_messages",
                         args={"max_silence_seconds": 25.0, "talk_probability": 0.01, "history_len": 3},
@@ -62,6 +63,11 @@ class WWorld(World):
         behav.add_transit("init", "waiting_handshake",
                           action="connect_to_broadcaster", args={"role": "broadcaster"},
                           msg="🔗 Connecting to the room...")
+
+        # When nobody is broadcaster, it looks again after a while instead of at every step
+        behav.add_transit("init", "no_broadcaster", action="nop")
+        behav.add_transit("no_broadcaster", "init", action="nop", delay=5.0)
+
         behav.add_transit("waiting_handshake", "ready",
                           action="connected", args={"handshake_completed": True})
         behav.add_transit("waiting_handshake", "init", action="disconnected", delay=5.0)
