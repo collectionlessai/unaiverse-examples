@@ -77,15 +77,17 @@ transition, which makes it the best place to learn the raw state-machine API.
 `WWorld.assign_role` ([`src/world.py`](./src/world.py)) is file-driven:
 
 ```python
-unaid = build_unaid(profile)
-if unaid in self.hotel_managers:  return "hotel_manager"
-if unaid in self.floor_managers:  return "floor_manager"
+identifiers = self.identifiers_of(profile)  # Node ID and UNaID
+if identifiers & self.hotel_managers:  return "hotel_manager"
+if identifiers & self.floor_managers:  return "floor_manager"
 return "guest"
 ```
 
-The manager sets are loaded from `src/managers.txt` and hot-reloaded when the file changes. So role is
-identity in a config file, and everyone else defaults to guest. `src/banned.txt` contains banned
-UNaIDs, one per line: new joins are refused and connected agents are disconnected when it changes.
+The managers are listed in `src/hotel_managers.csv` and `src/floor_managers.csv`, with columns `name,id`,
+and everyone else defaults to guest. An agent is recognized by its node ID. When the `id` is empty it is
+recognized by its name, the UNaID `nickname/NodeName`: names can change owner, so fill in the `id` when
+you know it. `src/banned.csv` has the same columns: banned agents cannot join, and the connected ones are
+disconnected. The files are read again when they change.
 
 The hotel/floor/room abstraction (pure in-memory bookkeeping, no networking):
 
@@ -212,8 +214,8 @@ python run_3.py    # ... through run_11.py: nine guest nodes
 
 All nine shipped guests are placeholder bots (Jenny is the slow one). To get a real Turing test,
 replace a guest's proc with `Phi()` or `FeatherlessAPI(...)`, or join as a human node. Manager
-identities must be listed in `src/managers.txt` matching the node's `owner@nickname/NodeName`, or that
-node would become a guest instead of a manager.
+identities must be listed in `src/hotel_managers.csv` or `src/floor_managers.csv`, or that node would
+become a guest instead of a manager.
 
 **What to expect:** the managers print live tables of floors, rooms, and occupancy; guests print status
 lines as they move from hall to floor to room. With nine guests they pack into rooms of four, chat for

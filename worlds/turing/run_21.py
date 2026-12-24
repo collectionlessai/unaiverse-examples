@@ -4,7 +4,7 @@ from unaiverse.agent import Agent
 from unaiverse.utils.logger import log
 from unaiverse.networking.node.node import Node
 
-# Floor 10: registered as jolly-mayer/TuringFloorManager-10 in src/managers.txt.
+# Floor 10: registered as jolly-mayer/TuringFloorManager-10 in src/floor_managers.csv.
 
 # Agent
 agent = Agent(proc=None, proc_inputs=["text"], proc_outputs=["text"])

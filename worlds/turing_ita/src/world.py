@@ -13,6 +13,7 @@
                  Main Developers:    Stefano Melacci (Project Leader), Christian Di Maio, Tommaso Guidi
 """
 import os
+import csv
 import sys
 from .stats import WStats
 from .config import Config
@@ -30,92 +31,69 @@ class WWorld(World):
         stats = WStats(is_world=True, db_path=os.path.join(world_folder, "stats", "world_stats.db"))
         super().__init__(world_folder=world_folder, stats=stats, **kwargs)
 
-        # List of hotel and floor managers (they are dynamically updated from file "managers.txt")
+        # The managers and the banned agents, hot-reloaded from the CSV files in the folder of this file. A banned
+        # agent is refused at join time (see assign_role below), while the ones already inside are disconnected
+        # by the run_w.py hook, which polls the files through refresh_agent_lists()
         self.hotel_managers = set()
         self.floor_managers = set()
-
-        # Loading lists of hotel and floor managers from "managers.txt"
-        self.load_managers_from_file()
-
-        # Tracking changes to file "managers".txt (to update the lists when the file changes)
-        self.managers_file_tracker = FileTracker(folder=world_folder, ext=".txt", prefix="managers.txt")
-
-        # Banned agents: a set of UNaIDs ("<nickname>/<node_name>") dynamically updated from file
-        # "banned.txt" (same folder of "managers.txt"; a missing file means nobody is banned). A banned
-        # agent is refused at join time (see assign_role below), while the ones already inside are
-        # disconnected by the run_w.py hook, which polls the file through refresh_banned_list()
         self.banned_agents = set()
-        self.banned_sweep_needed = False  # Raised whenever the set changes, lowered by the run_w.py
-        self.load_banned_from_file()      # hook once it swept the connected agents
-
-        # Tracking changes to file "banned.txt" (same facility used for "managers.txt")
-        self.banned_file_tracker = FileTracker(folder=world_folder, ext=".txt", prefix="banned.txt")
+        self.banned_sweep_needed = False  # Raised whenever the banned agents change, lowered by the run_w.py hook
+        self.load_agent_lists()
+        self.agent_lists_tracker = FileTracker(folder=world_folder, ext=".csv")
 
     def assign_role(self, profile: NodeProfile, is_world_master: bool):
-
-        # If "managers.txt" changed, reload file
-        if self.managers_file_tracker.something_changed():
-            self.load_managers_from_file()
-
-        # If "banned.txt" changed, reload it; a banned agent gets no role at all: returning None makes
-        # the node disconnect him right away
-        self.refresh_banned_list()
+        self.refresh_agent_lists()
         unaid = build_unaid(profile)
-        if unaid in self.banned_agents:
+        identifiers = self.identifiers_of(profile)
+
+        # A banned agent gets no role at all: returning None makes the node disconnect him right away
+        if identifiers & self.banned_agents:
             log.user(f"Refusing banned agent: {unaid}")
             return None
 
         # Role is assigned in function of the contents of the lists of hotel and floor managers
-        if unaid in self.hotel_managers:
+        if identifiers & self.hotel_managers:
             log.user(f"Assigning role of hotel manager to: {unaid}")
             return "hotel_manager"
-        if unaid in self.floor_managers:
+        if identifiers & self.floor_managers:
             log.user(f"Assigning role of floor manager to: {unaid}")
             return "floor_manager"
         log.user(f"Assigning role of guest to: {unaid}")
         return "guest"
 
-    def load_managers_from_file(self):
-        """Load list of managers from file (CSV file, every line is: floor|manager,unaid)."""
-        assert self.world_folder is not None
-        with open(os.path.join(self.world_folder, "managers.txt"), "r") as f:
-            managers = {line.strip() for line in f}
-            for manager in managers:
-                manager = manager.strip()
-                if not manager or "," not in manager:  # Skip blanks/malformed
-                    log.user("Skipping line from managers.txt file: empty or malformed")
-                    continue
-                _type, _unaid = manager.split(",")
-                if _type.lower().strip() == "floor":
-                    log.user(f"Adding floor manager: {_unaid}")
-                    self.floor_managers.add(_unaid.strip())
-                elif _type.lower().strip() == "hotel":
-                    log.user(f"Adding hotel manager: {_unaid}")
-                    self.hotel_managers.add(_unaid.strip())
-                else:
-                    log.error(f"Invalid line in managers.txt file (skipping): {manager}")
+    @staticmethod
+    def identifiers_of(profile: NodeProfile) -> set[str]:
+        """What the lists can hold about an agent: its node ID, or its UNaID where the node ID is not known. A UNaID
+        has a "/" and a node ID does not, so the two are never confused."""
+        return {profile.get_static_profile()["node_id"], build_unaid(profile)}
 
-    def refresh_banned_list(self) -> bool:
-        """Reload the banned UNaIDs when "banned.txt" changed since the last check (True if reloaded)."""
-        if not self.banned_file_tracker.something_changed():
-            return False
-        self.load_banned_from_file()
-        return True
+    def refresh_agent_lists(self):
+        """Reload the lists when one of the CSV files changed since the last check."""
+        if self.agent_lists_tracker.something_changed():
+            self.load_agent_lists()
 
-    def load_banned_from_file(self):
-        """Load the set of banned UNaIDs from file "banned.txt" (one "<nickname>/<node_name>" per line;
-        a missing file means nobody is banned)."""
-        assert self.world_folder is not None
-        banned_file = os.path.join(self.world_folder, "banned.txt")
-        banned = set()
-        if os.path.exists(banned_file):
-            with open(banned_file, "r") as f:
-                banned = {line.strip() for line in f if line.strip() != ""}
+    def load_agent_lists(self):
+        """Load the managers and the banned agents; an invalid file keeps the previous lists."""
+        try:
+            hotel_managers = self.read_agent_list("hotel_managers.csv")
+            floor_managers = self.read_agent_list("floor_managers.csv")
+            banned = self.read_agent_list("banned.csv")
+        except (OSError, ValueError, KeyError) as e:
+            log.error(f"Invalid or missing list of agents, keeping the previously loaded ones: {e!r}")
+            return
+        self.hotel_managers, self.floor_managers = hotel_managers, floor_managers
         if banned != self.banned_agents:
-            log.user(f"Banned agents: {len(banned)} UNaID(s)"
-                     + (" -> " + ", ".join(sorted(banned)) if len(banned) > 0 else ""))
+            self.banned_agents = banned
             self.banned_sweep_needed = True
-        self.banned_agents = banned
+        log.user(f"Hotel managers: {len(hotel_managers)}, floor managers: {len(floor_managers)}, "
+                 f"banned agents: {len(banned)}")
+
+    def read_agent_list(self, file_name: str) -> set[str]:
+        """Read a CSV file with columns "name,id": the node ID of each agent, or its name (the UNaID) when the ID
+        is empty."""
+        assert self.world_folder is not None
+        with open(os.path.join(self.world_folder, file_name), "r", encoding="utf-8-sig", newline="") as f:
+            return {(row["id"] or "").strip() or row["name"].strip() for row in csv.DictReader(f)}
 
     def create_behav_files(self):
         """Create role-behavior JSON files."""
