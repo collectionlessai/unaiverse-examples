@@ -11,7 +11,8 @@ parser.add_argument("--node", type=str, required=False, help="Name of the node w
 group = parser.add_mutually_exclusive_group()
 group.add_argument("--world", type=str, help="Name of the target world")
 group.add_argument("--agent", type=str, help="Name of the target agent")
-parser.add_argument("--no_img", action="store_true", help="Send no images (it also keeps the webcam off)")
+parser.add_argument("--no_img", action="store_true",
+                    help="Keep the webcam off; a picture given to /send leaves as a file")
 parser.add_argument("--no_file", action="store_true", help="Send no files")
 parser.add_argument("--text_only", action="store_true", help="Send text only: no images and no files")
 cmd_args = parser.parse_args()
